@@ -282,6 +282,7 @@ async function parseWeeklyScheduleText(text) {
           `For each tournament return:\n` +
           `- name: English/caps name (e.g. "Omaha Mindset", "Mystery Bounty", "The Playground")\n` +
           `- date_str: "DD.MM" format (e.g. "21.6")\n` +
+          `- day_hebrew: the Hebrew weekday written next to the date (ראשון/שני/שלישי/רביעי/חמישי/שישי/שבת); null if none is written\n` +
           `- start_time: exact "HH:MM" 24h (e.g. "18:00", "11:00", "20:30")\n` +
           `- cost: total buy-in integer\n` +
           `- starting_stack: chip count integer (300,000→300000)\n` +
@@ -628,9 +629,75 @@ async function lookupLastKnownCost(venueId, name) {
   return r.rows[0]?.cost ?? null;
 }
 
+// ── LetsPoker precedence ──────────────────────────────────────────────────────
+// For clubs synced from LetsPoker (external_source='letspoker') that sync is the source of truth
+// for date/time/name/cost. A WhatsApp post or image may only FILL IN fields LetsPoker doesn't
+// carry (rake, ...). It must never move, rename or duplicate a LetsPoker row — a club's post once
+// said "Wednesday 24.11" (24.11 was a Tuesday) and created a second, mis-dated event.
+
+const HEB_WEEKDAYS = { 'ראשון': 0, 'שני': 1, 'שלישי': 2, 'רביעי': 3, 'חמישי': 4, 'שישי': 5, 'שבת': 6 };
+
+// 0=Sunday … 6=Saturday for the weekday written in the post; null when absent/unknown
+function weekdayFromHebrew(dayHebrew) {
+  const s = String(dayHebrew || '');
+  for (const [name, idx] of Object.entries(HEB_WEEKDAYS)) if (s.includes(name)) return idx;
+  return null;
+}
+
+function weekdayOfIsoDate(isoDate) {
+  return new Date(`${isoDate}T12:00:00Z`).getUTCDay();
+}
+
+const NAME_STOPWORDS = new Set(['the', 'and', 'show', 'tournament', 'טורניר', 'של', 'ה']);
+function nameTokens(name) {
+  return String(name || '').toLowerCase()
+    .split(/[^a-z0-9֐-׿]+/)
+    .filter(w => w.length >= 2 && !NAME_STOPWORDS.has(w) && !(w in HEB_WEEKDAYS)
+      && !['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'].includes(w));
+}
+function nameOverlap(a, b) {
+  const tb = new Set(nameTokens(b));
+  return nameTokens(a).filter(w => tb.has(w)).length;
+}
+
+// Venues whose "(a+b+c)" fee breakdown is known to end with the rake. For any other club we
+// don't know what the last component means (Suits' "800 (400+200+200)" may end in a bounty), so
+// no rake is inferred from it.
+const RAKE_LAST_COMPONENT_VENUES = new Set(['showdown']);
+
+// Find the LetsPoker row this post row describes: same venue, same time of day (±30 min), and
+// either the exact date, or — when the post's date contradicts its own weekday — the nearest
+// date (±3 days) that has the weekday the post states. Name must overlap unless times match ±5 min.
+async function findLetsPokerTwin(venueId, name, date, startTime, wantedWeekday, dateIsSuspect) {
+  const r = await pool.query(
+    `SELECT id, name, start_time, manually_edited
+     FROM tournaments
+     WHERE venue_id=$1 AND external_source='letspoker'
+       AND DATE(start_time) BETWEEN $2::date - 3 AND $2::date + 3
+       AND ABS(EXTRACT(EPOCH FROM (start_time::time - $3::time))) <= 1800`,
+    [venueId, date, startTime]
+  );
+  const cands = r.rows.map(row => {
+    const iso = new Date(row.start_time);
+    const d = `${iso.getFullYear()}-${String(iso.getMonth() + 1).padStart(2, '0')}-${String(iso.getDate()).padStart(2, '0')}`;
+    const mins = iso.getHours() * 60 + iso.getMinutes();
+    const [h, m] = startTime.split(':').map(Number);
+    return { row, d, overlap: nameOverlap(name, row.name), timeDiff: Math.abs(mins - (h * 60 + m)),
+             dayDiff: Math.abs((new Date(`${d}T00:00:00Z`) - new Date(`${date}T00:00:00Z`)) / 86400000) };
+  }).filter(c => c.overlap > 0 || c.timeDiff <= 5);
+
+  const pool_ = dateIsSuspect
+    ? cands.filter(c => c.overlap > 0 && weekdayOfIsoDate(c.d) === wantedWeekday)
+    : cands.filter(c => c.dayDiff === 0);
+  pool_.sort((a, b) => (b.overlap - a.overlap) || (a.dayDiff - b.dayDiff));
+  return pool_[0]?.row || null;
+}
+
 async function importWeeklySchedule(rawTournaments, venueId) {
   let imported = 0, updated = 0, skipped = 0;
   const year = new Date().getFullYear();
+  const venueNameRes = await pool.query(`SELECT name FROM venues WHERE id=$1`, [venueId]);
+  const rakeTrusted = RAKE_LAST_COMPONENT_VENUES.has(String(venueNameRes.rows[0]?.name || '').toLowerCase());
 
   for (const t of rawTournaments) {
     try {
@@ -641,6 +708,41 @@ async function importWeeklySchedule(rawTournaments, venueId) {
 
       if (!startDt) {
         console.warn('[Agent] importWeeklySchedule skipped row (unparseable date):', JSON.stringify(t));
+        continue;
+      }
+
+      // The post states a weekday AND a date; when they disagree one of them is a typo
+      // (a real case: "יום רביעי | 24.11" — 24.11 was a Tuesday). Don't trust the date.
+      const wantedWeekday = weekdayFromHebrew(t.day_hebrew);
+      const dateIsSuspect = wantedWeekday !== null && weekdayOfIsoDate(date) !== wantedWeekday;
+
+      // LetsPoker row for the same event? Then it only gets its blanks filled — never moved/renamed.
+      if (!t.is_online) {
+        const twin = await findLetsPokerTwin(venueId, t.name, date, startTime, wantedWeekday, dateIsSuspect);
+        if (twin) {
+          if (twin.manually_edited) { skipped++; continue; }
+          const twinRake = rakeTrusted ? parseRake(t.cost_breakdown) : null;
+          await pool.query(
+            `UPDATE tournaments SET
+               rake=COALESCE(rake, $1),
+               rake_type=CASE WHEN rake IS NULL AND $1::numeric IS NOT NULL THEN 'amount' ELSE rake_type END,
+               late_reg_level=COALESCE(late_reg_level, $2),
+               starting_stack=COALESCE(starting_stack, $3),
+               re_entry=COALESCE(re_entry, $4),
+               level_duration=COALESCE(level_duration, $5)
+             WHERE id=$6`,
+            [twinRake, Number.isInteger(t.late_reg_level) ? t.late_reg_level : null,
+             t.starting_stack || null, t.re_entry || null, t.level_count || null, twin.id]
+          );
+          console.log(`[Agent] "${t.name}" ${date} matches LetsPoker row #${twin.id} "${twin.name}" — filled blanks only, date/time untouched`);
+          updated++;
+          continue;
+        }
+      }
+
+      if (dateIsSuspect) {
+        console.warn(`[Agent] importWeeklySchedule skipped row: date ${date} is not a ${t.day_hebrew} and no LetsPoker row matches —`, JSON.stringify(t));
+        skipped++;
         continue;
       }
 
@@ -672,7 +774,7 @@ async function importWeeklySchedule(rawTournaments, venueId) {
            AND (LOWER(name)=LOWER($4) OR start_time=$5::timestamp) LIMIT 1`,
         [venueId, `%${firstName}%`, date, t.name || '', startDt]
       );
-      const rake = parseRake(t.cost_breakdown);
+      const rake = rakeTrusted ? parseRake(t.cost_breakdown) : null;
       const lateRegLevel = Number.isInteger(t.late_reg_level) ? t.late_reg_level : null;
 
       if (existing.rows.length > 0) {
