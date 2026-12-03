@@ -10,10 +10,11 @@
  *   npm install
  *   node index.js
  *
- * Runs an immediate sync on startup, then every day at 22:00.
+ * Runs an immediate sync on startup, then every day at 22:00. Output is logged to runs.log.
  */
 
-const cron = require('node-cron');
+const fs = require('fs');
+const path = require('path');
 const https = require('https');
 const http = require('http');
 const puppeteer = require('puppeteer');
@@ -45,14 +46,23 @@ function postJSON(targetUrl, data) {
       res.on('data', c => body += c);
       res.on('end', () => resolve({ status: res.statusCode, body }));
     });
+    req.setTimeout(60000, () => req.destroy(new Error('server timeout')));
     req.on('error', (e) => resolve({ status: 0, body: e.message }));
     req.write(payload);
     req.end();
   });
 }
 
+// ה-transcript של run-forever.ps1 לא קולט פלט של node, לכן כותבים לוג משלנו
+const LOG_FILE = path.join(__dirname, 'runs.log');
+function log(msg) {
+  console.log(msg);
+  try { fs.appendFileSync(LOG_FILE, `[${new Date().toLocaleString('he-IL')}] ${msg}\n`); } catch {}
+}
+
+// מחזיר true רק אם השרת אישר את הסנכרון
 async function scrapeOnce() {
-  console.log(`\n[${new Date().toLocaleString('he-IL')}] 🔍 סורק את ${TARGET_URL}...`);
+  log(`🔍 סורק את ${TARGET_URL}...`);
   let browser;
   try {
     browser = await puppeteer.launch({ headless: true });
@@ -65,26 +75,56 @@ async function scrapeOnce() {
 
     const text = await page.evaluate(() => document.body.innerText);
     const tournaments = parseDoubleupText(text);
-    console.log(`   נמצאו ${tournaments.length} טורנירים — שולח לשרת...`);
+    log(`נמצאו ${tournaments.length} טורנירים — שולח לשרת...`);
 
     if (tournaments.length === 0) {
-      console.warn('   ⚠️  0 טורנירים נמצאו — לא שולח (כנראה שגיאת פרסינג או חסימה, לא באמת ריק)');
-      return;
+      log('⚠️ 0 טורנירים נמצאו — לא שולח (כנראה שגיאת פרסינג או חסימה, לא באמת ריק)');
+      return false;
     }
 
     const { status, body } = await postJSON(SYNC_URL, { tournaments });
-    console.log(`   ${status === 200 ? '✅' : '⚠️'} תגובת שרת (${status}): ${body}`);
+    log(`${status === 200 ? '✅' : '⚠️'} תגובת שרת (${status}): ${body}`);
+    return status === 200;
   } catch (e) {
-    console.error('   ❌ שגיאה:', e.message);
+    log(`❌ שגיאה: ${e.message}`);
+    return false;
   } finally {
-    if (browser) await browser.close();
+    if (browser) await browser.close().catch(() => {});
   }
 }
 
-console.log('🃏 Doubleup Scraper — בדיקה כל יום ב-22:00');
-console.log(`   יעד: ${TARGET_URL}`);
-console.log(`   שרת: ${SYNC_URL}\n`);
+// תזמון: בודקים כל דקה אם יש סנכרון מוצלח מאז 22:00 האחרון. כך ריצה שפוספסה
+// (שינה, השהיית תהליך) מושלמת, וריצה שנכשלה מנוסה שוב כל RETRY_MS.
+const RUN_HOUR = 22;
+const RETRY_MS = 15 * 60 * 1000;
+let lastSuccess = 0;
+let lastAttempt = 0;
+let running = false;
 
-scrapeOnce();
-cron.schedule('0 22 * * *', scrapeOnce);
-console.log('⏰ מתוזמן לרוץ כל יום ב-22:00 (בנוסף לריצה המיידית שלמעלה)');
+function lastSlot(now) {
+  const d = new Date(now);
+  d.setHours(RUN_HOUR, 0, 0, 0);
+  if (d.getTime() > now) d.setDate(d.getDate() - 1);
+  return d.getTime();
+}
+
+async function tick() {
+  const now = Date.now();
+  const slot = lastSlot(now);
+  if (running || lastSuccess >= slot) return;
+  // ניסיון שנעשה לפני תחילת המשבצת הנוכחית לא מעכב אותה
+  if (lastAttempt >= slot && now - lastAttempt < RETRY_MS) return;
+  running = true;
+  lastAttempt = now;
+  try {
+    if (await scrapeOnce()) lastSuccess = Date.now();
+  } catch (e) {
+    log(`❌ שגיאה: ${e.message}`);
+  } finally {
+    running = false;
+  }
+}
+
+log(`🃏 Doubleup Scraper עלה — יעד: ${TARGET_URL}, שרת: ${SYNC_URL}`);
+tick(); // ריצה מיידית בעלייה
+setInterval(tick, 60 * 1000);
