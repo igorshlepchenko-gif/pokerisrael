@@ -95,6 +95,24 @@ function isChanged(existing, fresh) {
   );
 }
 
+// Current Israel wall-clock time as "YYYY-MM-DD HH:mm:ss". start_time is a TIMESTAMP
+// without time zone holding Israel wall time, so the two compare as strings, independent
+// of the process TZ and the DB session timezone.
+function israelWallClock(now = new Date()) {
+  return now.toLocaleString('sv-SE', { timeZone: 'Asia/Jerusalem' });
+}
+
+// Only upcoming, not manually edited rows can be removed, and only they count toward the
+// suspicious-drop ratio. Past tournaments naturally leave the page and are kept as history.
+// Each row needs start_local: start_time formatted as "YYYY-MM-DD HH:mm:ss".
+function selectRemovals(existingRows, freshIds, nowLocal) {
+  const eligible = existingRows.filter(r => !r.manually_edited && r.start_local > nowLocal);
+  return {
+    eligibleCount: eligible.length,
+    toRemove: eligible.filter(r => !freshIds.has(r.external_id)),
+  };
+}
+
 async function syncJokerClub(rawTournaments) {
   const result = { added: 0, updated: 0, removed: 0, skipped: 0, errors: 0 };
 
@@ -102,7 +120,8 @@ async function syncJokerClub(rawTournaments) {
   const freshIds = new Set(normalized.map(t => t.external_id));
 
   const existingRes = await pool.query(
-    `SELECT id, external_id, name, cost, rake, start_time, description, starting_stack, level_duration, re_entry, late_reg_level, manually_edited
+    `SELECT id, external_id, name, cost, rake, start_time, description, starting_stack, level_duration, re_entry, late_reg_level, manually_edited,
+            to_char(start_time, 'YYYY-MM-DD HH24:MI:SS') AS start_local
      FROM tournaments WHERE external_source=$1 AND venue_id=$2`,
     [SOURCE_KEY, JOKER_CLUB_VENUE_ID]
   );
@@ -148,14 +167,13 @@ async function syncJokerClub(rawTournaments) {
 
   // Remove tournaments that dropped off the list (ended/cancelled) — same safety
   // guard as feedSync.js: never wipe everything on an empty or suspicious response.
-  const toRemove = existingRes.rows.filter(r => !freshIds.has(r.external_id) && !r.manually_edited);
-  const existingCount = existingRes.rows.length;
+  const { toRemove, eligibleCount } = selectRemovals(existingRes.rows, freshIds, israelWallClock());
 
   if (normalized.length === 0) {
     console.warn('[jokerClubSync] scrape returned 0 valid tournaments — skipping all deletions');
     result.removeSkipped = toRemove.length;
-  } else if (existingCount >= 4 && toRemove.length > existingCount * 0.5) {
-    console.warn(`[jokerClubSync] suspicious drop (${toRemove.length}/${existingCount} > 50%) — skipping deletions`);
+  } else if (eligibleCount >= 4 && toRemove.length > eligibleCount * 0.5) {
+    console.warn(`[jokerClubSync] suspicious drop (${toRemove.length}/${eligibleCount} upcoming > 50%) — skipping deletions`);
     result.removeSkipped = toRemove.length;
   } else {
     for (const r of toRemove) {
@@ -182,4 +200,4 @@ async function syncJokerClub(rawTournaments) {
   return result;
 }
 
-module.exports = { syncJokerClub, normalize, makeExternalId, parseRake };
+module.exports = { syncJokerClub, normalize, makeExternalId, parseRake, selectRemovals, israelWallClock };
