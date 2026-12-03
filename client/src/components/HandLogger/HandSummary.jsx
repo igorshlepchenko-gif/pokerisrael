@@ -14,7 +14,7 @@ function buildWhatsAppText(narrative) {
 // editingHandId: set when this is a saved hand opened for editing. The player
 // then chooses: update that hand in place, or save the edited version as a new
 // hand and keep the original (the hand limit applies only to the second).
-export default function HandSummary({ handState, narrative, onSaveSuccess, onReset, editingHandId = null }) {
+export default function HandSummary({ handState, narrative, onSaveSuccess, onReset, editingHandId = null, entrySource = null, narrationSessionId = null }) {
   const { user } = useAuth();
   const [saving, setSaving]     = useState(null);  // null | 'update' | 'new'
   const [saved, setSaved]       = useState(null);  // null | 'update' | 'new'
@@ -62,7 +62,11 @@ export default function HandSummary({ handState, narrative, onSaveSuccess, onRes
       if (mode === 'update' && editingHandId) {
         await api.put(`/hand-histories/${editingHandId}`, payload);
       } else {
-        await api.post('/hand-histories', payload);
+        // "save as new" from an edited hand inherits the original's source on the server
+        const origin = editingHandId
+          ? { copied_from: editingHandId }
+          : { entry_source: entrySource, narration_session_id: narrationSessionId };
+        await api.post('/hand-histories', { ...payload, ...origin });
         setHandCount(c => (c ?? 0) + 1);
       }
       setSaved(mode);

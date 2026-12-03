@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { recordHandSave } = require('../services/handUsage');
 
 // משותף ליצירה ולעדכון — אותה יד, אותם כללים. מחזיר הודעת שגיאה או null.
 function validateHand({ game_type, hero_position, hero_cards, result }) {
@@ -67,6 +68,7 @@ exports.createHand = async (req, res) => {
       [req.user.id, ...handColumns(req.body)]
     );
     await client.query('COMMIT');
+    await recordHandSave(client, { handId: r.rows[0].id, userId: req.user.id, body: req.body });
     res.status(201).json({ id: r.rows[0].id, created_at: r.rows[0].created_at });
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});

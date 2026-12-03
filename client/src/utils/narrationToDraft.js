@@ -125,8 +125,9 @@ function safeNarrative(state) {
 }
 
 /** Writes the draft where HandLoggerWizard will pick it up on mount. */
-export function stageNarrationDraft(wizardState) {
-  const draft = narrationToDraft(wizardState);
+export function stageNarrationDraft(wizardState, narrationSessionId = null) {
+  // entrySource tells the server, on save, that this hand came in through the AI entry
+  const draft = { ...narrationToDraft(wizardState), entrySource: 'ai', narrationSessionId };
   localStorage.setItem(HAND_LOGGER_DRAFT_KEY, JSON.stringify(draft));
   return draft;
 }

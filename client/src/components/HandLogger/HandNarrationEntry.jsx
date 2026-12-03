@@ -627,7 +627,7 @@ ${res.data.text}` : res.data.text));
     // fire-and-forget — the handoff never waits on it or fails because of it.
     api.post('/hand-narration/log', { kind: 'handoff', details: { overrides, wizardState } }, logHeaders())
       .catch(() => {});
-    stageNarrationDraft({ ...wizardState, ...overrides });
+    stageNarrationDraft({ ...wizardState, ...overrides }, sessionRef.current);
     onHandOff();
   };
 

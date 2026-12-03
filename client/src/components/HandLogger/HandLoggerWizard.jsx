@@ -131,6 +131,12 @@ export default function HandLoggerWizard({ onClose, onSaved }) {
   // id of a saved hand opened for editing (savedHandToDraft) — saving updates it
   const [editingHandId, setEditingHandId] = useState(_d?.editingHandId ?? null);
 
+  // How this hand got in, for usage stats: 'regular', or 'ai' when staged by
+  // narrationToDraft. A draft without the field (edit / older build) stays null.
+  const [entrySource, setEntrySource] = useState(_d ? (_d.entrySource ?? null) : 'regular');
+  const [narrationSessionId, setNarrationSessionId] = useState(_d?.narrationSessionId ?? null);
+  const resetEntrySource = () => { setEntrySource('regular'); setNarrationSessionId(null); };
+
   // Auto-save draft on every state change
   useEffect(() => {
     if (!gameType && step === 0) return; // don't save empty state
@@ -139,11 +145,12 @@ export default function HandLoggerWizard({ onClose, onSaved }) {
       stakesPreset, customStakes, playersCount, opponents, heroPosition, heroStack,
       heroCards, handData, result, heroProfit, splitDist, notes, showShowdown, oppRevealedCards, narrative,
       autoDecided, autoReason, revealedAtLock, potWinners, editingHandId,
+      entrySource, narrationSessionId,
     }));
   }, [step, gameType, tournamentStage, blindPreset, customSb, customBb, ante,
       stakesPreset, customStakes, playersCount, opponents, heroPosition, heroStack,
       heroCards, handData, result, heroProfit, splitDist, notes, showShowdown, oppRevealedCards, narrative,
-      autoDecided, autoReason, revealedAtLock, potWinners, editingHandId]);
+      autoDecided, autoReason, revealedAtLock, potWinners, editingHandId, entrySource, narrationSessionId]);
 
   // מניעת גלילה ברקע — "overflow: hidden" לבדו לא אמין ב-iOS Safari (גלילה עדיין
   // "בורחת" לדף שמאחורי ומזיזה את סרגל הכתובת). התרגיל האמין: מוציאים את ה-body
@@ -724,6 +731,7 @@ export default function HandLoggerWizard({ onClose, onSaved }) {
     if (!confirm('למחוק את רישום היד הנוכחי ולהתחיל מחדש?')) return;
     clearDraft();
     setEditingHandId(null);
+    resetEntrySource();
     setStep(0);
     setGameType(null);
     setTournamentStage('');
@@ -1586,8 +1594,10 @@ export default function HandLoggerWizard({ onClose, onSaved }) {
         handState={buildState()}
         narrative={narrative}
         editingHandId={editingHandId}
+        entrySource={entrySource}
+        narrationSessionId={narrationSessionId}
         onSaveSuccess={() => { clearDraft(); onSaved?.(); }}
-        onReset={() => { clearDraft(); setEditingHandId(null); setStep(0); setGameType(null); setHandData(initHandData()); setHeroCards([]); setOpponents([]); setResult(''); setNarrative(''); setOppRevealedCards([]); setHeroProfit(''); setSplitDist({}); setNotes(''); setAutoDecided(false); setAutoReason(''); setRevealedAtLock(false); setPotWinners(null); }}
+        onReset={() => { clearDraft(); setEditingHandId(null); resetEntrySource(); setStep(0); setGameType(null); setHandData(initHandData()); setHeroCards([]); setOpponents([]); setResult(''); setNarrative(''); setOppRevealedCards([]); setHeroProfit(''); setSplitDist({}); setNotes(''); setAutoDecided(false); setAutoReason(''); setRevealedAtLock(false); setPotWinners(null); }}
       />
     );
 

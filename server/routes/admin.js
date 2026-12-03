@@ -54,6 +54,11 @@ router.post('/locations/resolve-link', ctrl.resolveMapsLink);
 router.put('/locations/:id', ctrl.updateLocation);
 router.delete('/locations/:id', ctrl.deleteLocation);
 
+// רישום ידיים — כל הידיים שנרשמו ושימוש חודשי בפיצ'ר
+const handsCtrl = require('../controllers/adminHandsController');
+router.get('/hands', handsCtrl.getHands);
+router.get('/hands/usage', handsCtrl.getUsage);
+
 // תוצאות ניסויי A/B
 router.get('/ab-results', require('../controllers/abController').results);
 

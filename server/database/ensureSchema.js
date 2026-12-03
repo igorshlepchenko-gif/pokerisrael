@@ -399,6 +399,8 @@ async function ensureSchema() {
       `ALTER TABLE quiz_games ADD COLUMN IF NOT EXISTS venue_id INT REFERENCES venues(id) ON DELETE SET NULL`,
       // ספק של בדיקת ה-AI: שאלה שלא אושרה אוטומטית — למה (מוצגת ראשונה בבדיקה; מתאפס כשאדם מטפל בה)
       `ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS review_note TEXT`,
+      // Hand Logger — מקור כל יד שנשמרה (רגיל / AI), לפאנל הניהול
+      ...require('../services/handUsage').SCHEMA_SQL,
     ];
     for (const sql of MIGRATIONS) {
       try { await pool.query(sql); } catch (e) { console.error('migration failed:', e.message); }

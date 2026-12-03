@@ -10,6 +10,7 @@ import FeedHealthBanner from '../components/Admin/FeedHealthBanner';
 import DrivePromos from '../components/Admin/DrivePromos';
 import QuizAdmin from '../components/Admin/QuizAdmin';
 import VisitsReport from '../components/Admin/VisitsReport';
+import HandUsageReport from '../components/Admin/HandUsageReport';
 import TournamentEditForm from '../components/TournamentEditForm';
 
 // ---- helpers for change log diff ----
@@ -126,6 +127,7 @@ export default function AdminPanel() {
   const [pending, setPending] = useState({ venues: [], tournaments: [] });
   const [users, setUsers] = useState([]);
   const [hlSearch, setHlSearch] = useState('');
+  const [hlView, setHlView] = useState('usage'); // 'usage' | 'access'
   const [allTournaments, setAllTournaments] = useState([]);
   const [showPastTournaments, setShowPastTournaments] = useState(false);
   const [allVenues, setAllVenues] = useState([]);
@@ -1010,6 +1012,16 @@ export default function AdminPanel() {
           {/* Hand Logger access */}
           {tab === 'hand-logger' && (
             <div className="space-y-4">
+              <div className="flex gap-1 bg-slate-800 p-1 rounded-xl w-fit">
+                {[['usage', '📊 ידיים ושימוש'], ['access', '🔑 ניהול גישה']].map(([id, label]) => (
+                  <button key={id} onClick={() => setHlView(id)}
+                    className={`px-4 py-1.5 rounded-lg text-sm font-semibold transition-all ${hlView === id ? 'bg-blue-600 text-white' : 'text-slate-400 hover:text-slate-200'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {hlView === 'usage' ? <HandUsageReport /> : (
+            <div className="space-y-4">
               {/* Header */}
               <div className="always-dark rounded-2xl p-5 border border-blue-500/20"
                 style={{ background: 'linear-gradient(135deg, rgba(13,21,38,0.95), rgba(6,9,26,0.95))' }}>
@@ -1164,6 +1176,8 @@ export default function AdminPanel() {
               <p className="text-xs text-slate-600 text-center" dir="rtl">
                 * אדמינים תמיד בעלי גישה מלאה · שינויים נכנסים לתוקף מיד
               </p>
+            </div>
+              )}
             </div>
           )}
 
