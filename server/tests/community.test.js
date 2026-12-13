@@ -71,11 +71,12 @@ test('nickname posts never show the real name', () => {
   assert.equal(rules.displayName('real', 'ישראל ישראלי', 'shark'), 'ישראל ישראלי');
 });
 
-test('closed by default: only admins until COMMUNITY_PUBLIC=true', () => {
+test('closed by default: only admins and chosen testers until COMMUNITY_PUBLIC=true', () => {
   delete process.env.COMMUNITY_PUBLIC;
   assert.equal(rules.hasCommunityAccess({ role: 'player' }), false);
   assert.equal(rules.hasCommunityAccess(undefined), false);
   assert.equal(rules.hasCommunityAccess({ role: 'admin' }), true);
+  assert.equal(rules.hasCommunityAccess({ role: 'player', community_access: true }), true);
   process.env.COMMUNITY_PUBLIC = 'true';
   assert.equal(rules.hasCommunityAccess(undefined), true);
   delete process.env.COMMUNITY_PUBLIC;

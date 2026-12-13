@@ -148,9 +148,9 @@ export default function HandLoggerSection() {
   const [recentHands,  setRecentHands]  = useState([]);
   const [totalHands,   setTotalHands]   = useState(0);
 
-  // With the community public, the logger is open to every registered user
+  // Whoever sees the community also gets the logger that feeds it
   const community = useCommunityAccess();
-  const hasAccess = user && (community.public || user.hand_logger_access || user.role === 'admin');
+  const hasAccess = user && (community.enabled || user.hand_logger_access || user.role === 'admin');
   // Admin, or a specific user opted into the pilot via hand_narration_pilot_access
   // (toggled per-user in the Admin Panel) — widened from admin-only on 2026-09-30.
   const hasNarrationAccess = user && (user.role === 'admin' || user.hand_narration_pilot_access);

@@ -45,6 +45,7 @@ router.patch('/users/:id/toggle', ctrl.toggleUser);
 router.patch('/users/:id/unlock', ctrl.unlockUser);
 router.patch('/users/:id/hand-logger-access', ctrl.toggleHandLoggerAccess);
 router.patch('/users/:id/hand-narration-pilot-access', ctrl.toggleHandNarrationPilotAccess);
+router.patch('/users/:id/community-access', ctrl.toggleCommunityAccess);
 router.get('/change-logs', ctrl.getChangeLogs);
 
 // ניהול מיקומים — כתובת -> קואורדינטות, הבסיס ל"מצא טורניר קרוב אליי"

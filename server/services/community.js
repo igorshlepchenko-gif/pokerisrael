@@ -7,12 +7,14 @@
  * point — hiding it in the browser would leave the answer in the network tab.
  */
 
-// Closed by default: only admins see the community until COMMUNITY_PUBLIC=true.
+// Closed by default: until COMMUNITY_PUBLIC=true only admins and the testers an
+// admin switched on (users.community_access) see it.
 const isCommunityPublic = () => process.env.COMMUNITY_PUBLIC === 'true';
-const hasCommunityAccess = (user) => isCommunityPublic() || user?.role === 'admin';
+const hasCommunityAccess = (user) => isCommunityPublic() || user?.role === 'admin' || !!user?.community_access;
 
 // idempotent, run on every start by database/ensureSchema.js
 const SCHEMA_SQL = [
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS community_access BOOLEAN DEFAULT false`,
   `CREATE TABLE IF NOT EXISTS community_profiles (
     user_id           INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     nickname          VARCHAR(30),
