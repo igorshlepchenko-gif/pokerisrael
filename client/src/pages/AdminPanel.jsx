@@ -11,6 +11,7 @@ import DrivePromos from '../components/Admin/DrivePromos';
 import QuizAdmin from '../components/Admin/QuizAdmin';
 import VisitsReport from '../components/Admin/VisitsReport';
 import HandUsageReport from '../components/Admin/HandUsageReport';
+import CommunityAdmin from '../components/Admin/CommunityAdmin';
 import TournamentEditForm from '../components/TournamentEditForm';
 
 // ---- helpers for change log diff ----
@@ -267,7 +268,7 @@ export default function AdminPanel() {
         setAgentSources(src.data);
         setPendingImports(pend.data);
         setPendingVenueList(venues.data);
-      } else if (tab === 'security' || tab === 'visits' || tab === 'online-promos' || tab === 'quiz') {
+      } else if (tab === 'security' || tab === 'visits' || tab === 'online-promos' || tab === 'quiz' || tab === 'community') {
         // SecurityLog / VisitsReport / DrivePromos טוענים את הנתונים בעצמם
       } else {
         const res = await api.get('/admin/users');
@@ -424,6 +425,7 @@ export default function AdminPanel() {
           ['locations', '📍 מיקומים'],
           ['online-promos', '🌐 פרסומי אונליין'],
           ['quiz', '🎲 שעשועון'],
+          ['community', '💬 קהילה'],
           ['ab', '🧪 A/B'],
           ['visits', '📊 כניסות'],
           ['security', '🛡️ אבטחה'],
@@ -1753,6 +1755,8 @@ export default function AdminPanel() {
           {tab === 'online-promos' && <DrivePromos />}
 
           {tab === 'quiz' && <QuizAdmin />}
+
+          {tab === 'community' && <CommunityAdmin />}
 
           {tab === 'ab' && <AbResults />}
 

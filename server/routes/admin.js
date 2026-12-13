@@ -59,6 +59,12 @@ const handsCtrl = require('../controllers/adminHandsController');
 router.get('/hands', handsCtrl.getHands);
 router.get('/hands/usage', handsCtrl.getUsage);
 
+// קהילת הידיים — תור אישורים, דיווחים וחסימות
+const communityCtrl = require('../controllers/communityController');
+router.get('/community/queue', communityCtrl.adminQueue);
+router.post('/community/:type/:id/decide', communityCtrl.adminDecide);
+router.patch('/community/users/:id/block', communityCtrl.adminBlock);
+
 // תוצאות ניסויי A/B
 router.get('/ab-results', require('../controllers/abController').results);
 

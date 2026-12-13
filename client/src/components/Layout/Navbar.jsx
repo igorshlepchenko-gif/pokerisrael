@@ -6,11 +6,13 @@ import logoSvg from '../../assets/logo.svg';
 import IsraelClock from './IsraelClock';
 import { useOnlineVisible } from '../../utils/onlineAccess';
 import { useQuizAccess, QUIZ_NAME } from '../../utils/quizAccess';
+import { useCommunityAccess } from '../../utils/communityAccess';
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const onlineVisible = useOnlineVisible();
   const quiz = useQuizAccess();
+  const community = useCommunityAccess();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -28,6 +30,7 @@ export default function Navbar() {
     { to: '/online', label: '🌐 פוקר אונליין', show: onlineVisible },
     { to: '/quiz', label: QUIZ_NAME, icon: '/quiz/logo-64.webp', show: quiz.allowed },
     { to: '/hands', label: '🃏 הידיים שלי', show: !!user },
+    { to: '/community', label: '💬 קהילת הידיים', show: community.enabled },
     { to: '/dashboard', label: 'ניהול', show: user && (user.role === 'venue_owner' || user.role === 'admin') },
     { to: '/admin', label: 'ניהול מערכת', show: user?.role === 'admin', amber: true },
   ].filter(l => l.show);

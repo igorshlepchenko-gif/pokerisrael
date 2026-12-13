@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { recordHandSave } = require('../services/handUsage');
+const { isCommunityPublic } = require('../services/community');
 
 // משותף ליצירה ולעדכון — אותה יד, אותם כללים. מחזיר הודעת שגיאה או null.
 function validateHand({ game_type, hero_position, hero_cards, result }) {
@@ -31,7 +32,8 @@ function handColumns(body) {
   ];
 }
 
-const hasHandLoggerAccess = (user) => user.hand_logger_access || user.role === 'admin';
+// Once the community is public, the logger that feeds it is open to every registered user
+const hasHandLoggerAccess = (user) => isCommunityPublic() || user.hand_logger_access || user.role === 'admin';
 
 exports.createHand = async (req, res) => {
   // בדיקת הרשאת גישה למודול
