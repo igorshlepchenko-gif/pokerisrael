@@ -163,7 +163,8 @@ export default function CommunityPost() {
 
         {post.hand && <HandView hand={post.hand} stopped={!!post.vote && !post.vote.revealed} />}
         {post.vote && <VoteBox post={post} user={user} onVote={onVote} />}
-        {post.hand && user && (!post.vote || post.vote.revealed) && <HandVideoCanvas key={post.id} handState={post.hand} />}
+        {/* Before the vote post.hand stops at the decision, so the video does too and ends by asking */}
+        {post.hand && user && <HandVideoCanvas key={`${post.id}-${!post.vote || post.vote.revealed}`} handState={post.hand} />}
 
         <div className="flex gap-3 flex-wrap">
           {post.status === 'published' && <button onClick={share} className="px-3 py-1.5 rounded-lg text-sm font-bold text-white bg-green-600">שתף בוואטסאפ</button>}
