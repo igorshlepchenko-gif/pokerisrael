@@ -20,6 +20,8 @@ import Communities from './pages/Communities';
 import Lessons from './pages/Lessons';
 import OnlinePoker from './pages/OnlinePoker';
 import Quiz from './pages/Quiz';
+import Community from './pages/Community';
+import CommunityPost from './pages/CommunityPost';
 import CookieConsent from './components/CookieConsent';
 import HolidayGreeting from './components/HolidayGreeting';
 import QuizLaunchPopup from './components/QuizLaunchPopup';
@@ -56,6 +58,8 @@ function AppRoutes() {
           <Route path="/lessons" element={<Lessons />} />
           <Route path="/online" element={<OnlinePoker />} />
           <Route path="/quiz" element={<Quiz />} />
+          <Route path="/community" element={<Community />} />
+          <Route path="/community/:id" element={<CommunityPost />} />
           <Route path="/privacy" element={<Privacy />} />
           <Route path="/terms" element={<Terms />} />
           <Route path="/today" element={<TodayShare />} />

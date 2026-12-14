@@ -6,6 +6,8 @@ import HandVideoCanvas from '../components/HandLogger/HandVideoCanvas';
 import HandLoggerWizard from '../components/HandLogger/HandLoggerWizard';
 import { stageSavedHandDraft } from '../utils/savedHandToDraft';
 import { HAND_LOGGER_DRAFT_KEY } from '../utils/handLoggerDraft';
+import ShareModal from '../components/Community/ShareModal';
+import { useCommunityAccess } from '../utils/communityAccess';
 
 const SUIT_SYMBOLS = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const SUIT_COLORS  = { s: '#e2e8f0', h: '#f87171', d: '#f87171', c: '#e2e8f0' };
@@ -19,7 +21,7 @@ function CardDisplay({ card }) {
   );
 }
 
-function HandCard({ hand, onDelete, onEdit }) {
+function HandCard({ hand, onDelete, onEdit, onShare }) {
   const [expanded, setExpanded] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const cards = hand.hero_cards || [];
@@ -91,6 +93,12 @@ function HandCard({ hand, onDelete, onEdit }) {
               ערוך
             </button>
           )}
+          {onShare && (
+            <button onClick={e => { e.stopPropagation(); onShare(hand); }}
+              className="text-xs font-bold text-white bg-blue-600 hover:bg-blue-500 transition-colors px-2 py-1 rounded-lg whitespace-nowrap">
+              💬 שתף לדיון
+            </button>
+          )}
         </div>
       </div>
 
@@ -159,6 +167,9 @@ export default function HandHistoryPage() {
     setEditOpen(true);
   };
 
+  const community = useCommunityAccess();
+  const [sharing, setSharing] = useState(null);
+
   if (loading || !user) return null;
 
   return (
@@ -169,6 +180,7 @@ export default function HandHistoryPage() {
           onSaved={() => fetchHands(offset)}
         />
       )}
+      {sharing && <ShareModal hand={sharing} onClose={() => setSharing(null)} />}
       <div className="max-w-2xl mx-auto">
         {/* Header */}
         <div className="flex items-center justify-between mb-6" dir="rtl">
@@ -202,7 +214,7 @@ export default function HandHistoryPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {hands.map(h => <HandCard key={h.id} hand={h} onDelete={deleteHand} onEdit={canEdit ? editHand : null} />)}
+            {hands.map(h => <HandCard key={h.id} hand={h} onDelete={deleteHand} onEdit={canEdit ? editHand : null} onShare={community.enabled ? setSharing : null} />)}
           </div>
         )}
 

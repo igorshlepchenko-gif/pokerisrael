@@ -45,6 +45,7 @@ router.patch('/users/:id/toggle', ctrl.toggleUser);
 router.patch('/users/:id/unlock', ctrl.unlockUser);
 router.patch('/users/:id/hand-logger-access', ctrl.toggleHandLoggerAccess);
 router.patch('/users/:id/hand-narration-pilot-access', ctrl.toggleHandNarrationPilotAccess);
+router.patch('/users/:id/community-access', ctrl.toggleCommunityAccess);
 router.get('/change-logs', ctrl.getChangeLogs);
 
 // ניהול מיקומים — כתובת -> קואורדינטות, הבסיס ל"מצא טורניר קרוב אליי"
@@ -58,6 +59,12 @@ router.delete('/locations/:id', ctrl.deleteLocation);
 const handsCtrl = require('../controllers/adminHandsController');
 router.get('/hands', handsCtrl.getHands);
 router.get('/hands/usage', handsCtrl.getUsage);
+
+// קהילת הידיים — תור אישורים, דיווחים וחסימות
+const communityCtrl = require('../controllers/communityController');
+router.get('/community/queue', communityCtrl.adminQueue);
+router.post('/community/:type/:id/decide', communityCtrl.adminDecide);
+router.patch('/community/users/:id/block', communityCtrl.adminBlock);
 
 // תוצאות ניסויי A/B
 router.get('/ab-results', require('../controllers/abController').results);

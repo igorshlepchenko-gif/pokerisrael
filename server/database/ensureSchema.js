@@ -401,6 +401,8 @@ async function ensureSchema() {
       `ALTER TABLE quiz_questions ADD COLUMN IF NOT EXISTS review_note TEXT`,
       // Hand Logger — מקור כל יד שנשמרה (רגיל / AI), לפאנל הניהול
       ...require('../services/handUsage').SCHEMA_SQL,
+      // קהילת הידיים — פוסטים, הצבעות, תגובות, דיווחים
+      ...require('../services/community').SCHEMA_SQL,
     ];
     for (const sql of MIGRATIONS) {
       try { await pool.query(sql); } catch (e) { console.error('migration failed:', e.message); }

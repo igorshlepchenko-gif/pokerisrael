@@ -244,7 +244,7 @@ exports.getAllUsers = async (req, res) => {
     const result = await pool.query(
       `SELECT id, name, email, phone, role, is_active,
               is_locked, failed_login_attempts, locked_at, created_at,
-              hand_logger_access, hand_narration_pilot_access
+              hand_logger_access, hand_narration_pilot_access, community_access
        FROM users
        ORDER BY is_locked DESC, created_at DESC`
     );
@@ -321,6 +321,22 @@ exports.toggleHandNarrationPilotAccess = async (req, res) => {
       hand_narration_pilot_access,
       message: `${name}: פיילוט תיאור-יד ${hand_narration_pilot_access ? 'הופעל' : 'כובה'}`,
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'שגיאת שרת' });
+  }
+};
+
+// בודקים לקהילת הידיים כל עוד היא סגורה לציבור
+exports.toggleCommunityAccess = async (req, res) => {
+  try {
+    const r = await pool.query(
+      `UPDATE users SET community_access = NOT COALESCE(community_access, false)
+       WHERE id = $1 RETURNING community_access`,
+      [req.params.id]
+    );
+    if (!r.rows[0]) return res.status(404).json({ message: 'משתמש לא נמצא' });
+    res.json(r.rows[0]);
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'שגיאת שרת' });

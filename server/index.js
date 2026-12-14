@@ -36,6 +36,7 @@ const abRoutes = require('./routes/ab');
 const analyticsRoutes = require('./routes/analytics');
 const pushRoutes = require('./routes/push');
 const quizRoutes = require('./routes/quiz');
+const communityRoutes = require('./routes/community');
 const { seedSiteAssets } = require('./utils/seedSiteAssets');
 
 const app = express();
@@ -172,6 +173,7 @@ app.use('/api/ab',            abRoutes);
 app.use('/api/analytics',     analyticsRoutes);
 app.use('/api/push',          pushRoutes);
 app.use('/api/quiz',          quizRoutes);
+app.use('/api/community',     communityRoutes);
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', message: 'Poker Live Israel API' }));
 

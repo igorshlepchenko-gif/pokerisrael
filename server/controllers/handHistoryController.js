@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { recordHandSave } = require('../services/handUsage');
+const { hasCommunityAccess } = require('../services/community');
 
 // משותף ליצירה ולעדכון — אותה יד, אותם כללים. מחזיר הודעת שגיאה או null.
 function validateHand({ game_type, hero_position, hero_cards, result }) {
@@ -31,7 +32,8 @@ function handColumns(body) {
   ];
 }
 
-const hasHandLoggerAccess = (user) => user.hand_logger_access || user.role === 'admin';
+// Whoever sees the community also gets the logger that feeds it
+const hasHandLoggerAccess = (user) => hasCommunityAccess(user) || user.hand_logger_access;
 
 exports.createHand = async (req, res) => {
   // בדיקת הרשאת גישה למודול

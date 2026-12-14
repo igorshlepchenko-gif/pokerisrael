@@ -11,6 +11,7 @@ import DrivePromos from '../components/Admin/DrivePromos';
 import QuizAdmin from '../components/Admin/QuizAdmin';
 import VisitsReport from '../components/Admin/VisitsReport';
 import HandUsageReport from '../components/Admin/HandUsageReport';
+import CommunityAdmin from '../components/Admin/CommunityAdmin';
 import TournamentEditForm from '../components/TournamentEditForm';
 
 // ---- helpers for change log diff ----
@@ -267,7 +268,7 @@ export default function AdminPanel() {
         setAgentSources(src.data);
         setPendingImports(pend.data);
         setPendingVenueList(venues.data);
-      } else if (tab === 'security' || tab === 'visits' || tab === 'online-promos' || tab === 'quiz') {
+      } else if (tab === 'security' || tab === 'visits' || tab === 'online-promos' || tab === 'quiz' || tab === 'community') {
         // SecurityLog / VisitsReport / DrivePromos טוענים את הנתונים בעצמם
       } else {
         const res = await api.get('/admin/users');
@@ -424,6 +425,7 @@ export default function AdminPanel() {
           ['locations', '📍 מיקומים'],
           ['online-promos', '🌐 פרסומי אונליין'],
           ['quiz', '🎲 שעשועון'],
+          ['community', '💬 קהילה'],
           ['ab', '🧪 A/B'],
           ['visits', '📊 כניסות'],
           ['security', '🛡️ אבטחה'],
@@ -1115,10 +1117,33 @@ export default function AdminPanel() {
                             )}
                           </div>
 
-                          {/* Two switches: "ספר לי את היד" pilot (text/voice/image entry) + basic module access.
+                          {/* Switches: community tester, "ספר לי את היד" pilot (text/voice/image entry) + basic module access.
                               direction:ltr on each switch — the page is RTL, which otherwise starts the knob on the
                               right and translate-x pushes it out of the track. */}
                           <div className="flex items-start gap-4 flex-shrink-0">
+                            <div className="flex flex-col items-center gap-1.5">
+                              <button
+                                role="switch"
+                                aria-checked={!!u.community_access}
+                                aria-label={`קהילת הידיים עבור ${u.name}`}
+                                style={{ direction: 'ltr' }}
+                                onClick={async () => {
+                                  try {
+                                    const res = await api.patch(`/admin/users/${u.id}/community-access`);
+                                    setUsers(prev => prev.map(p => p.id === u.id
+                                      ? { ...p, community_access: res.data.community_access }
+                                      : p
+                                    ));
+                                  } catch { alert('שגיאה בעדכון'); }
+                                }}
+                                className={`relative inline-flex h-8 w-14 items-center rounded-full transition-colors flex-shrink-0
+                                  ${u.community_access ? 'bg-emerald-600' : 'bg-slate-600'}`}>
+                                <span className={`inline-block h-6 w-6 rounded-full bg-white shadow-lg transform transition-transform
+                                  ${u.community_access ? 'translate-x-7' : 'translate-x-1'}`} />
+                              </button>
+                              <span className="text-[11px] text-slate-500 whitespace-nowrap">💬 קהילה</span>
+                            </div>
+
                             <div className="flex flex-col items-center gap-1.5">
                               <button
                                 role="switch"
@@ -1753,6 +1778,8 @@ export default function AdminPanel() {
           {tab === 'online-promos' && <DrivePromos />}
 
           {tab === 'quiz' && <QuizAdmin />}
+
+          {tab === 'community' && <CommunityAdmin />}
 
           {tab === 'ab' && <AbResults />}
 
