@@ -202,6 +202,28 @@ exports.getPost = wrap(async (req, res) => {
   res.json(await postView(post, req.user));
 });
 
+/**
+ * The one hand shown inside the tournament list: the votable post with the most
+ * votes and comments in the last 48 hours, else the newest one. The viewer's
+ * own posts come last — there is nothing to guess there.
+ */
+exports.spotlight = wrap(async (req, res) => {
+  const recent = (table, extra = '') =>
+    `(SELECT COUNT(*) FROM ${table} t WHERE t.post_id = x.id AND t.created_at > NOW() - INTERVAL '48 hours'${extra})`;
+  const r = await pool.query(
+    `SELECT x.*, u.name, cp.nickname FROM hand_posts x ${AUTHOR_JOIN}
+     WHERE x.status = 'published' AND x.hand IS NOT NULL AND x.stop_index IS NOT NULL
+     ORDER BY (x.user_id = $1),
+              ${recent('post_votes')} + ${recent('post_comments', " AND t.status = 'published'")} DESC,
+              x.created_at DESC, x.id DESC
+     LIMIT 1`,
+    [req.user?.id || 0]
+  );
+  if (!r.rows[0]) return res.json({ post: null });
+  const { comments, ...post } = await postView(r.rows[0], req.user);
+  res.json({ post: { ...post, comment_count: comments.filter(c => c.status === 'published').length } });
+});
+
 /** The stop points of one of the user's saved hands, for the share screen. */
 async function ownHand(userId, handId) {
   if (!handId) return null;
