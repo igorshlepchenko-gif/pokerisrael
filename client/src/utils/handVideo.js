@@ -606,6 +606,8 @@ function drawQuestionCard(ctx,alpha){
   ctx.fillStyle='#93c5fd'; ctx.font='bold 62px Arial';
   ctx.fillText('🤔',TCX,cy+64);
   clrSh(ctx);
+  // the canvas is LTR by default, which puts the Hebrew question mark on the wrong side
+  ctx.direction='rtl';
   ctx.fillStyle='#f0f9ff'; ctx.font='bold 40px Arial';
   ctx.fillText('מה היית עושה?',TCX,cy+134);
   ctx.fillStyle='rgba(191,219,254,0.75)'; ctx.font='bold 15px Arial';
