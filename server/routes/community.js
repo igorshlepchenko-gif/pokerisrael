@@ -44,6 +44,7 @@ router.get('/me', write, ctrl.getMe);
 router.put('/me', write, profileLimit, ctrl.updateMe);
 router.get('/share-options/:handId', write, ctrl.shareOptions);
 
+router.get('/spotlight', read, ctrl.spotlight);
 router.get('/posts', read, ctrl.listPosts);
 router.get('/posts/:id', read, ctrl.getPost);
 router.post('/posts', write, postLimit, ctrl.createPost);

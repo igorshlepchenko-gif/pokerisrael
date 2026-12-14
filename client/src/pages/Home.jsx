@@ -16,6 +16,7 @@ import NearbyPromoVideo from '../components/NearbyPromoVideo';
 import LiveTournamentsBanner from '../components/LiveTournamentsBanner';
 import { OnlineEmptyCard } from '../components/OnlinePromo';
 import PromoCarousel, { PromoListRow, PROMO_SLOT_AFTER } from '../components/PromoCarousel';
+import HandSpotlight, { useSpotlight, SPOTLIGHT_SLOT_AFTER } from '../components/Community/HandSpotlight';
 
 // עטיפה לטורנירי פיתיון: מחוץ למסך, מוסתר מקוראי מסך, לא ניתן לפוקוס/לחיצה,
 // ו-data-nosnippet כדי שגוגל לא יציג את הטקסט שלהם בתוצאות חיפוש
@@ -49,6 +50,8 @@ export default function Home() {
   const [sort, setSort] = useState('start_time');
   const [selectedTournament, setSelectedTournament] = useState(null);
   const [showNearby, setShowNearby] = useState(false);
+  // יד לדיון בתוך הלוז (קהילת הידיים) — null למי שאין לו גישה
+  const spotlight = useSpotlight();
 
   // ניסוי A/B על הכיתוב של כפתור "מצא טורניר קרוב אליי".
   // הווריאנט נקבע פעם אחת למבקר, וה-impression נרשם פעם אחת לטעינה — השרת
@@ -372,6 +375,7 @@ export default function Home() {
                 {tournaments.map((t, i) => (
                   <Fragment key={t.id}>
                     <TournamentCard t={t} index={i} onClick={() => setSelectedTournament(t)} brands={allBrands} />
+                    {i === Math.min(SPOTLIGHT_SLOT_AFTER, tournaments.length) - 1 && <HandSpotlight spotlight={spotlight} />}
                     {i === Math.min(PROMO_SLOT_AFTER, tournaments.length) - 1 && <PromoCarousel source="home_grid" />}
                   </Fragment>
                 ))}
@@ -398,6 +402,7 @@ export default function Home() {
                   {tournaments.map((t, i) => (
                     <Fragment key={t.id}>
                       <TournamentListRow t={t} index={i} onClick={() => setSelectedTournament(t)} />
+                      {i === Math.min(SPOTLIGHT_SLOT_AFTER, tournaments.length) - 1 && <HandSpotlight spotlight={spotlight} row />}
                       {i === Math.min(PROMO_SLOT_AFTER, tournaments.length) - 1 && <PromoListRow source="home_list" />}
                     </Fragment>
                   ))}
