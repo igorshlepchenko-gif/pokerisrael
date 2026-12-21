@@ -341,6 +341,14 @@ ensureSchema().then(() => {
         .then(r => console.log('[push] daily share reminder:', JSON.stringify(r)))
         .catch(e => console.error('[push] daily share reminder failed:', e.message));
     }, { timezone: 'Asia/Jerusalem' });
+
+    // התראה למשתמשים על טורנירים חדשים במועדונים שהם עוקבים אחריהם (services/userPush.js)
+    const { notifyNewTournaments } = require('./services/userPush');
+    cron.schedule(process.env.USER_PUSH_CRON || '*/10 * * * *', () => {
+      notifyNewTournaments()
+        .then(r => { if (r.sent || r.initialized) console.log('[userPush]', JSON.stringify(r)); })
+        .catch(e => console.error('[userPush] failed:', e.message));
+    }, { timezone: 'Asia/Jerusalem' });
   });
 
   // ── טיימאאוטים ברמת ה-socket — ללא זה חיבור תקוע נשאר פתוח לנצח ──

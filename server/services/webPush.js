@@ -25,38 +25,52 @@ async function getVapidKeys() {
   return vapid;
 }
 
-async function saveSubscription(sub, userId, userAgent) {
+// kind: 'admin' (התראות ניהול) או 'user' (התראות למשתמשים). מכשיר יכול להיות בשניהם.
+async function saveSubscription(sub, userId, userAgent, kind = 'admin') {
   if (!sub?.endpoint || !sub?.keys?.p256dh || !sub?.keys?.auth) throw new Error('invalid subscription');
+  const admin = kind === 'admin', user = kind === 'user';
   await pool.query(
-    `INSERT INTO push_subscriptions (endpoint, p256dh, auth, user_id, user_agent)
-     VALUES ($1,$2,$3,$4,$5)
+    `INSERT INTO push_subscriptions (endpoint, p256dh, auth, user_id, user_agent, admin_alerts, user_alerts)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)
      ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth,
-       user_id = EXCLUDED.user_id, user_agent = EXCLUDED.user_agent`,
-    [sub.endpoint, sub.keys.p256dh, sub.keys.auth, userId, String(userAgent || '').slice(0, 300)]
+       user_id = EXCLUDED.user_id, user_agent = EXCLUDED.user_agent,
+       admin_alerts = push_subscriptions.admin_alerts OR EXCLUDED.admin_alerts,
+       user_alerts  = push_subscriptions.user_alerts  OR EXCLUDED.user_alerts`,
+    [sub.endpoint, sub.keys.p256dh, sub.keys.auth, userId, String(userAgent || '').slice(0, 300), admin, user]
   );
 }
 
-async function removeSubscription(endpoint) {
-  await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [endpoint]);
+// מכבה סוג אחד של התראות במכשיר. מחזיר true אם המנוי נמחק לגמרי (אפשר לבטל גם את מנוי הדפדפן).
+async function removeSubscription(endpoint, kind = 'admin') {
+  const col = kind === 'user' ? 'user_alerts' : 'admin_alerts';
+  await pool.query(`UPDATE push_subscriptions SET ${col} = false WHERE endpoint = $1`, [endpoint]);
+  const r = await pool.query(
+    'DELETE FROM push_subscriptions WHERE endpoint = $1 AND admin_alerts = false AND user_alerts = false', [endpoint]);
+  return r.rowCount > 0;
 }
 
-// שולח לכל המנויים (כרגע רק אדמינים נרשמים). מנוי שפג (404/410) נמחק.
-async function sendToAll(payload) {
+async function userSubscriptionState(userId, endpoint) {
+  const r = await pool.query(
+    'SELECT user_alerts FROM push_subscriptions WHERE endpoint = $1 AND user_id = $2', [endpoint, userId]);
+  return !!r.rows[0]?.user_alerts;
+}
+
+// שליחה לרשימת מנויים. מנוי שפג (404/410) נמחק.
+async function deliver(subs, payload, ttl = 6 * 3600) {
   await getVapidKeys();
-  const subs = (await pool.query('SELECT endpoint, p256dh, auth FROM push_subscriptions')).rows;
   let sent = 0, removed = 0, failed = 0;
   for (const s of subs) {
     try {
       await webpush.sendNotification(
         { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
         JSON.stringify(payload),
-        { TTL: 6 * 3600, urgency: 'normal' }
+        { TTL: ttl, urgency: 'normal' }
       );
       sent++;
       pool.query('UPDATE push_subscriptions SET last_ok = NOW() WHERE endpoint = $1', [s.endpoint]).catch(() => {});
     } catch (err) {
       if (err.statusCode === 404 || err.statusCode === 410) {
-        await removeSubscription(s.endpoint);
+        await pool.query('DELETE FROM push_subscriptions WHERE endpoint = $1', [s.endpoint]);
         removed++;
       } else {
         failed++;
@@ -65,6 +79,20 @@ async function sendToAll(payload) {
     }
   }
   return { total: subs.length, sent, removed, failed };
+}
+
+// התראות ניהול — רק למכשירים שהאדמין הפעיל (לא משתמשים רגילים)
+async function sendToAll(payload) {
+  const subs = (await pool.query(
+    'SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE admin_alerts = true')).rows;
+  return deliver(subs, payload);
+}
+
+// התראה למשתמש מסוים — רק למכשירים שהוא הפעיל בהם התראות משתמש
+async function sendToUser(userId, payload) {
+  const subs = (await pool.query(
+    'SELECT endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = $1 AND user_alerts = true', [userId])).rows;
+  return deliver(subs, payload, 24 * 3600);
 }
 
 // כמה טורנירים מתקיימים היום — אותו סינון כמו הרשימה הציבורית (בלי פיתיונות ובלי קאש).
@@ -95,4 +123,4 @@ async function sendDailyShareReminder() {
   });
 }
 
-module.exports = { getVapidKeys, saveSubscription, removeSubscription, sendToAll, sendDailyShareReminder, countToday };
+module.exports = { getVapidKeys, saveSubscription, removeSubscription, userSubscriptionState, sendToAll, sendToUser, sendDailyShareReminder, countToday };
