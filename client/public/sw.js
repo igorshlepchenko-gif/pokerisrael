@@ -1,7 +1,24 @@
-// Service worker — התראות דחיפה בלבד (server/services/webPush.js).
-// בכוונה בלי fetch handler / מטמון: האתר נטען תמיד מהשרת כרגיל.
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+// Service worker — התראות דחיפה (server/services/webPush.js) + מסך "אין חיבור".
+// בכוונה בלי מטמון לתוכן: האתר נטען תמיד מהשרת כרגיל. המטמון היחיד הוא offline.html
+// שמוצג רק כשטעינת עמוד נכשלת בגלל חוסר חיבור.
+const OFFLINE_CACHE = 'pli-offline-v1';
+const OFFLINE_FILES = ['/offline.html', '/icons/icon-192.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(OFFLINE_CACHE).then((c) => c.addAll(OFFLINE_FILES)).catch(() => {}));
+  self.skipWaiting();
+});
+self.addEventListener('activate', (e) => e.waitUntil(
+  caches.keys()
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('pli-offline-') && k !== OFFLINE_CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim())
+));
+
+// רק ניווט בין עמודים. כל בקשה אחרת (API, תמונות, סקריפטים) עוברת ישר לרשת.
+self.addEventListener('fetch', (e) => {
+  if (e.request.mode !== 'navigate') return;
+  e.respondWith(fetch(e.request).catch(async () => (await caches.match('/offline.html')) || Response.error()));
+});
 
 self.addEventListener('push', (e) => {
   let d = {};

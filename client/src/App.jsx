@@ -23,6 +23,7 @@ import Quiz from './pages/Quiz';
 import Community from './pages/Community';
 import CommunityPost from './pages/CommunityPost';
 import CookieConsent from './components/CookieConsent';
+import InstallApp from './components/InstallApp';
 import HolidayGreeting from './components/HolidayGreeting';
 import QuizLaunchPopup from './components/QuizLaunchPopup';
 import { ReturnAfterLogin } from './utils/returnTo';
@@ -84,6 +85,7 @@ function AppRoutes() {
       </main>
       <Footer />
       <CookieConsent />
+      <InstallApp />
       <HolidayGreeting />
       <QuizLaunchPopup />
       <ReturnAfterLogin />
