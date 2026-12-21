@@ -18,11 +18,35 @@ router.get('/vapid-public-key', async (req, res) => {
 // ── התראות למשתמשים: טורניר חדש במועדונים שעוקבים אחריהם ──────────────────────
 const MAX_FOLLOWS = 20;
 
+// ההעדפות של המשתמש: מועדונים (כל אחד עם ימים או null = כל הימים) + ימים מועדפים בכל המועדונים
+async function loadPrefs(userId) {
+  const follows = (await pool.query(
+    'SELECT venue_id, days FROM venue_follows WHERE user_id = $1', [userId])).rows;
+  const g = await pool.query('SELECT days FROM user_day_prefs WHERE user_id = $1', [userId]);
+  return { follows, days: g.rows[0]?.days || [] };
+}
+
+// באילו ימים יש בפועל טורנירים בכל מועדון — כדי להדגיש ימים רלוונטיים בבחירה
+async function venueActiveDays() {
+  const r = await pool.query(`
+    SELECT t.venue_id,
+           array_agg(DISTINCT COALESCE(t.day_of_week, EXTRACT(DOW FROM t.start_time)::int)) AS days
+    FROM tournaments t JOIN venues v ON v.id = t.venue_id
+    WHERE t.status = 'approved' AND t.is_active = true AND v.is_approved = true
+      AND t.is_canary = false AND t.tournament_type <> 'cash'
+      AND (t.is_recurring OR t.start_time >= (NOW() AT TIME ZONE 'Asia/Jerusalem'))
+    GROUP BY t.venue_id`);
+  return Object.fromEntries(r.rows.map(x => [x.venue_id, x.days.sort()]));
+}
+
 router.get('/user/state', authenticate, async (req, res) => {
   try {
-    const follows = (await pool.query('SELECT venue_id FROM venue_follows WHERE user_id = $1', [req.user.id])).rows.map(r => r.venue_id);
     const endpoint = String(req.query.endpoint || '');
-    res.json({ follows, subscribed: endpoint ? await push.userSubscriptionState(req.user.id, endpoint) : false });
+    res.json({
+      ...(await loadPrefs(req.user.id)),
+      venue_days: await venueActiveDays(),
+      subscribed: endpoint ? await push.userSubscriptionState(req.user.id, endpoint) : false,
+    });
   } catch (err) {
     console.error('[push] user state:', err.message);
     res.status(500).json({ message: 'שגיאת שרת' });
@@ -51,23 +75,41 @@ router.post('/user/unsubscribe', authenticate, async (req, res) => {
   }
 });
 
-// מחליף את כל רשימת המועדונים שהמשתמש עוקב אחריהם
-router.put('/user/follows', authenticate, async (req, res) => {
-  const ids = Array.isArray(req.body?.venue_ids) ? [...new Set(req.body.venue_ids.map(Number))] : null;
-  if (!ids || ids.some(n => !Number.isInteger(n) || n <= 0)) return res.status(400).json({ message: 'רשימה לא תקינה' });
-  if (ids.length > MAX_FOLLOWS) return res.status(400).json({ message: `אפשר לעקוב אחרי עד ${MAX_FOLLOWS} מועדונים` });
+// ימים: מערך של 0-6 (0 = ראשון) בלי כפילויות. null מותר רק למועדון (= כל הימים).
+const parseDays = (v, allowNull) => {
+  if (v == null) return allowNull ? null : [];
+  if (!Array.isArray(v)) return undefined;
+  const days = [...new Set(v.map(Number))];
+  if (days.some(d => !Number.isInteger(d) || d < 0 || d > 6)) return undefined;
+  return days.sort();
+};
+
+// מחליף את כל ההעדפות: { follows: [{ venue_id, days }], days }
+router.put('/user/prefs', authenticate, async (req, res) => {
+  const raw = Array.isArray(req.body?.follows) ? req.body.follows : null;
+  const globalDays = parseDays(req.body?.days, false);
+  if (!raw || globalDays === undefined) return res.status(400).json({ message: 'רשימה לא תקינה' });
+  const follows = new Map();
+  for (const f of raw) {
+    const id = Number(f?.venue_id), days = parseDays(f?.days, true);
+    if (!Number.isInteger(id) || id <= 0 || days === undefined) return res.status(400).json({ message: 'רשימה לא תקינה' });
+    follows.set(id, days);
+  }
+  if (follows.size > MAX_FOLLOWS) return res.status(400).json({ message: `אפשר לעקוב אחרי עד ${MAX_FOLLOWS} מועדונים` });
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     await client.query('DELETE FROM venue_follows WHERE user_id = $1', [req.user.id]);
-    if (ids.length) {
+    for (const [id, days] of follows) {
       await client.query(
-        `INSERT INTO venue_follows (user_id, venue_id)
-         SELECT $1, id FROM venues WHERE id = ANY($2::int[]) AND is_approved = true`, [req.user.id, ids]);
+        `INSERT INTO venue_follows (user_id, venue_id, days)
+         SELECT $1, id, $3::smallint[] FROM venues WHERE id = $2 AND is_approved = true`, [req.user.id, id, days]);
     }
+    await client.query(
+      `INSERT INTO user_day_prefs (user_id, days) VALUES ($1, $2::smallint[])
+       ON CONFLICT (user_id) DO UPDATE SET days = EXCLUDED.days`, [req.user.id, globalDays]);
     await client.query('COMMIT');
-    const follows = (await pool.query('SELECT venue_id FROM venue_follows WHERE user_id = $1', [req.user.id])).rows.map(r => r.venue_id);
-    res.json({ follows });
+    res.json(await loadPrefs(req.user.id));
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[push] user follows:', err.message);

@@ -318,6 +318,20 @@ async function ensureSchema() {
         PRIMARY KEY (user_id, venue_id)
       )`,
       `CREATE INDEX IF NOT EXISTS idx_venue_follows_venue ON venue_follows(venue_id)`,
+      // days: ימים בשבוע (0=ראשון … 6=שבת) שבהם רוצים התראה + תזכורת ביום הטורניר. NULL = כל הימים (רק "טורניר חדש")
+      `ALTER TABLE venue_follows ADD COLUMN IF NOT EXISTS days SMALLINT[]`,
+      // ימים מועדפים בכל המועדונים
+      `CREATE TABLE IF NOT EXISTS user_day_prefs (
+        user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        days    SMALLINT[] NOT NULL DEFAULT '{}'
+      )`,
+      // תזכורות שכבר נשלחו (משתמש + טורניר + תאריך) — כדי לא לשלוח פעמיים באותו יום
+      `CREATE TABLE IF NOT EXISTS push_reminders (
+        user_id       INT NOT NULL,
+        tournament_id INT NOT NULL,
+        day           DATE NOT NULL,
+        PRIMARY KEY (user_id, tournament_id, day)
+      )`,
       // חסימת IP ידנית מהאדמין — רק לנתוני הטורנירים (הדפים עצמם נטענים)
       `CREATE TABLE IF NOT EXISTS blocked_ips (
         ip          VARCHAR(64) PRIMARY KEY,
