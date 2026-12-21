@@ -22,6 +22,7 @@ import OnlinePoker from './pages/OnlinePoker';
 import Quiz from './pages/Quiz';
 import Community from './pages/Community';
 import CommunityPost from './pages/CommunityPost';
+import Notifications from './pages/Notifications';
 import CookieConsent from './components/CookieConsent';
 import InstallApp from './components/InstallApp';
 import HolidayGreeting from './components/HolidayGreeting';
@@ -73,6 +74,11 @@ function AppRoutes() {
           <Route path="/admin" element={
             <ProtectedRoute roles={['admin']}>
               <AdminPanel />
+            </ProtectedRoute>
+          } />
+          <Route path="/notifications" element={
+            <ProtectedRoute>
+              <Notifications />
             </ProtectedRoute>
           } />
           <Route path="/hands" element={

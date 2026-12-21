@@ -292,7 +292,7 @@ async function ensureSchema() {
         PRIMARY KEY (day, ip)
       )`,
       `CREATE INDEX IF NOT EXISTS idx_watermark_codes_code ON watermark_codes(code)`,
-      // התראות דחיפה לאדמין (services/webPush.js) — מפתחות VAPID + מנויים
+      // התראות דחיפה (services/webPush.js, services/userPush.js) — מפתחות VAPID + מנויים
       `CREATE TABLE IF NOT EXISTS app_settings (
         key    VARCHAR(100) PRIMARY KEY,
         value  TEXT NOT NULL
@@ -305,6 +305,32 @@ async function ensureSchema() {
         user_agent  VARCHAR(300),
         created_at  TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
         last_ok     TIMESTAMP WITH TIME ZONE
+      )`,
+      // מי מקבל מה: admin_alerts = התראות הניהול (ברירת מחדל true — כל המנויים הקיימים הם אדמינים),
+      // user_alerts = התראות למשתמשים (טורניר חדש במועדון שעוקבים אחריו). מכשיר אחד יכול לקבל את שתיהן.
+      `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS admin_alerts BOOLEAN NOT NULL DEFAULT true`,
+      `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS user_alerts BOOLEAN NOT NULL DEFAULT false`,
+      `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)`,
+      `CREATE TABLE IF NOT EXISTS venue_follows (
+        user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        venue_id   INT NOT NULL REFERENCES venues(id) ON DELETE CASCADE,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+        PRIMARY KEY (user_id, venue_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS idx_venue_follows_venue ON venue_follows(venue_id)`,
+      // days: ימים בשבוע (0=ראשון … 6=שבת) שבהם רוצים התראה + תזכורת ביום הטורניר. NULL = כל הימים (רק "טורניר חדש")
+      `ALTER TABLE venue_follows ADD COLUMN IF NOT EXISTS days SMALLINT[]`,
+      // ימים מועדפים בכל המועדונים
+      `CREATE TABLE IF NOT EXISTS user_day_prefs (
+        user_id INT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+        days    SMALLINT[] NOT NULL DEFAULT '{}'
+      )`,
+      // תזכורות שכבר נשלחו (משתמש + טורניר + תאריך) — כדי לא לשלוח פעמיים באותו יום
+      `CREATE TABLE IF NOT EXISTS push_reminders (
+        user_id       INT NOT NULL,
+        tournament_id INT NOT NULL,
+        day           DATE NOT NULL,
+        PRIMARY KEY (user_id, tournament_id, day)
       )`,
       // חסימת IP ידנית מהאדמין — רק לנתוני הטורנירים (הדפים עצמם נטענים)
       `CREATE TABLE IF NOT EXISTS blocked_ips (

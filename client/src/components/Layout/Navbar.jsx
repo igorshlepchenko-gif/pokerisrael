@@ -31,6 +31,7 @@ export default function Navbar() {
     { to: '/quiz', label: QUIZ_NAME, icon: '/quiz/logo-64.webp', show: quiz.allowed },
     { to: '/hands', label: '🃏 הידיים שלי', show: !!user },
     { to: '/community', label: '💬 קהילת הידיים', show: community.enabled },
+    { to: '/notifications', label: '🔔 התראות', show: !!user },
     { to: '/dashboard', label: 'ניהול', show: user && (user.role === 'venue_owner' || user.role === 'admin') },
     { to: '/admin', label: 'ניהול מערכת', show: user?.role === 'admin', amber: true },
   ].filter(l => l.show);

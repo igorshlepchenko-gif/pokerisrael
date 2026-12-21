@@ -61,8 +61,9 @@ export default function PushSetup() {
     const reg = await navigator.serviceWorker.getRegistration('/');
     const sub = reg && (await reg.pushManager.getSubscription());
     if (sub) {
-      await api.post('/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => {});
-      await sub.unsubscribe().catch(() => {});
+      const r = await api.post('/push/unsubscribe', { endpoint: sub.endpoint }).catch(() => null);
+      // אם המכשיר מקבל גם התראות משתמש — משאירים את מנוי הדפדפן
+      if (!r || r.data?.removedFully !== false) await sub.unsubscribe().catch(() => {});
     }
     setState('off'); setMsg('ההתראות בוטלו במכשיר הזה.');
   };
