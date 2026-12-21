@@ -75,3 +75,9 @@ test('nothing is sent at night, Israel time', () => {
   assert.strictEqual(isQuietHour(new Date('2026-12-21T19:59:00Z')), false); // 21:59
   assert.strictEqual(isQuietHour(new Date('2026-12-21T20:00:00Z')), true);  // 22:00
 });
+
+test('a picked-tournament reminder names the club, the start time and the tournament', () => {
+  const m = require('../services/userPush').buildPickedReminder({ venue: 'SUITS', name: 'טורניר ראשון', at: '21:00' });
+  assert.strictEqual(m.title, '⏰ הטורניר בSUITS מתחיל ב-21:00');
+  assert.match(m.body, /טורניר ראשון/);
+});

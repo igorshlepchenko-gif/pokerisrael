@@ -148,9 +148,18 @@ async function sendDayReminders(now = new Date()) {
     .filter((t) => t.mins >= t0.mins + REMINDER_LEAD_MIN);
   if (!today.length) return { reminders: 0 };
 
+  // טורניר שהמשתמש ביקש עליו "תזכיר לי" מקבל תזכורת משלו — לא מזכירים אותו גם בבוקר
+  const picked = new Map();
+  for (const r of (await pool.query(
+    'SELECT user_id, tournament_id FROM tournament_reminds WHERE day = $1::date', [t0.date])).rows) {
+    if (!picked.has(r.user_id)) picked.set(r.user_id, new Set());
+    picked.get(r.user_id).add(r.tournament_id);
+  }
+
   let users = 0, sent = 0;
   for (const [userId, rule] of await loadRules()) {
-    const wanted = today.filter((t) => wantsReminder(rule, t, t0.dow));
+    const mine = picked.get(userId);
+    const wanted = today.filter((t) => wantsReminder(rule, t, t0.dow) && !mine?.has(t.id));
     if (!wanted.length) continue;
     // רק מה שעוד לא נשלח היום (הסריקה רצה כל 10 דקות)
     const fresh = [];
@@ -171,10 +180,80 @@ async function sendDayReminders(now = new Date()) {
   return { reminders: users, sent };
 }
 
+// ── "תזכיר לי" על טורניר ספציפי ───────────────────────────────────────────────
+// כפתור בכרטיס הטורניר שומר (משתמש, טורניר, תאריך). התזכורת נשלחת פעם אחת, שעתיים לפני
+// ההתחלה (או בסריקה הבאה אם סימנו מאוחר יותר), ולא פחות מ-15 דקות לפני.
+const PICKED_LEAD_MIN = 120, PICKED_MIN_LEFT = 15;
+const MAX_REMIND_AHEAD_DAYS = 14;
+
+function buildPickedReminder(t) {
+  return { title: `⏰ הטורניר ב${t.venue} מתחיל ב-${t.at}`, body: `${t.name} · לא לשכוח להירשם` };
+}
+
+// האם הטורניר מתקיים בתאריך (YYYY-MM-DD, שעון ישראל): חד-פעמי ביום הזה, או שבועי ביום השבוע שלו ולא מדולג
+const OCCURS_ON = `(
+  (t.is_recurring AND COALESCE(t.day_of_week, EXTRACT(DOW FROM t.start_time)::int) = EXTRACT(DOW FROM $2::date)::int
+    AND NOT (COALESCE(t.skipped_dates, '[]'::jsonb) ? $2::text))
+  OR (NOT t.is_recurring AND t.start_time::date = $2::date)
+)`;
+
+// מאמת וקובע תזכורת. מחזיר { ok } או { error }
+async function addPickedReminder(userId, tournamentId, day, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day)) || !Number.isInteger(tournamentId)) return { error: 'בקשה לא תקינה' };
+  const today = israelParts(now).date;
+  const ahead = Math.round((Date.parse(day) - Date.parse(today)) / 86400000);
+  if (!(ahead >= 0 && ahead <= MAX_REMIND_AHEAD_DAYS)) return { error: 'אפשר לבקש תזכורת עד שבועיים קדימה' };
+  const t = (await pool.query(`
+    SELECT (EXTRACT(HOUR FROM t.start_time) * 60 + EXTRACT(MINUTE FROM t.start_time))::int AS mins
+    FROM tournaments t JOIN venues v ON v.id = t.venue_id
+    WHERE t.id = $1 AND ${LIVE_FILTER} AND ${OCCURS_ON}`, [tournamentId, day])).rows[0];
+  if (!t) return { error: 'הטורניר לא נמצא בתאריך הזה' };
+  const p = israelParts(now);
+  if (ahead === 0 && t.mins < p.mins + PICKED_MIN_LEFT) return { error: 'הטורניר כבר מתחיל או התחיל' };
+  await pool.query(
+    `INSERT INTO tournament_reminds (user_id, tournament_id, day) VALUES ($1, $2, $3::date)
+     ON CONFLICT (user_id, tournament_id, day) DO UPDATE SET sent_at = NULL`, [userId, tournamentId, day]);
+  return { ok: true };
+}
+
+async function sendPickedReminders(now = new Date()) {
+  const p = israelParts(now);
+  await pool.query(`DELETE FROM tournament_reminds WHERE day < $1::date - 7`, [p.date]);
+  const due = (await pool.query(`
+    SELECT r.user_id, r.tournament_id, t.name, v.name AS venue, to_char(t.start_time, 'HH24:MI') AS at,
+           (EXTRACT(HOUR FROM t.start_time) * 60 + EXTRACT(MINUTE FROM t.start_time))::int AS mins
+    FROM tournament_reminds r
+    JOIN tournaments t ON t.id = r.tournament_id JOIN venues v ON v.id = t.venue_id
+    WHERE r.sent_at IS NULL AND r.day = $1::date AND ${LIVE_FILTER}`, [p.date])).rows;
+  let sent = 0, dropped = 0;
+  for (const r of due) {
+    const left = r.mins - p.mins;
+    if (left > PICKED_LEAD_MIN) continue;                     // עוד מוקדם
+    const expired = left < PICKED_MIN_LEFT;
+    if (!expired && isQuietHour(now)) continue;               // בלילה לא שולחים
+    const done = await pool.query(
+      `UPDATE tournament_reminds SET sent_at = NOW()
+       WHERE user_id = $1 AND tournament_id = $2 AND day = $3::date AND sent_at IS NULL RETURNING 1`,
+      [r.user_id, r.tournament_id, p.date]);
+    if (!done.rowCount) continue;                             // סריקה מקבילה כבר טיפלה
+    if (expired) { dropped++; continue; }
+    try {
+      sent += (await push.sendToUser(r.user_id, { ...buildPickedReminder(r), url: '/', tag: `remind-${r.tournament_id}` })).sent;
+    } catch (err) {
+      console.error('[userPush] picked reminder failed:', err.message);
+    }
+  }
+  return { due: due.length, sent, dropped };
+}
+
 async function runUserPush(now = new Date()) {
   const fresh = await notifyNewTournaments(now);
   const reminders = await sendDayReminders(now);
-  return { fresh, reminders };
+  const picked = await sendPickedReminders(now);
+  return { fresh, reminders, picked };
 }
 
-module.exports = { runUserPush, notifyNewTournaments, sendDayReminders, buildMessage, buildReminder, isQuietHour, israelParts, wantsNew, wantsReminder };
+module.exports = {
+  runUserPush, notifyNewTournaments, sendDayReminders, sendPickedReminders, addPickedReminder,
+  buildMessage, buildReminder, buildPickedReminder, isQuietHour, israelParts, wantsNew, wantsReminder,
+};

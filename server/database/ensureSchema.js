@@ -332,6 +332,15 @@ async function ensureSchema() {
         day           DATE NOT NULL,
         PRIMARY KEY (user_id, tournament_id, day)
       )`,
+      // "תזכיר לי" על טורניר ספציפי (כפתור בכרטיס): מופע אחד (טורניר + תאריך), נשלח פעם אחת
+      `CREATE TABLE IF NOT EXISTS tournament_reminds (
+        user_id       INT NOT NULL,
+        tournament_id INT NOT NULL,
+        day           DATE NOT NULL,
+        created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        sent_at       TIMESTAMPTZ,
+        PRIMARY KEY (user_id, tournament_id, day)
+      )`,
       // חסימת IP ידנית מהאדמין — רק לנתוני הטורנירים (הדפים עצמם נטענים)
       `CREATE TABLE IF NOT EXISTS blocked_ips (
         ip          VARCHAR(64) PRIMARY KEY,
