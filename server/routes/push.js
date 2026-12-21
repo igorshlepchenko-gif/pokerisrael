@@ -119,6 +119,46 @@ router.put('/user/prefs', authenticate, async (req, res) => {
   }
 });
 
+// ── "תזכיר לי" על טורניר ספציפי (כפתור בכרטיס) ───────────────────────────────
+const userPush = require('../services/userPush');
+
+// תזכורות שעוד לא נשלחו (מהיום והלאה) — כדי שהכפתור בכרטיסים יציג מצב נכון
+router.get('/user/reminds', authenticate, async (req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT tournament_id, to_char(day, 'YYYY-MM-DD') AS day FROM tournament_reminds
+       WHERE user_id = $1 AND sent_at IS NULL AND day >= $2::date`,
+      [req.user.id, userPush.israelParts().date]);
+    res.json(r.rows);
+  } catch (err) {
+    console.error('[push] reminds:', err.message);
+    res.status(500).json({ message: 'שגיאת שרת' });
+  }
+});
+
+router.post('/user/remind', authenticate, async (req, res) => {
+  try {
+    const r = await userPush.addPickedReminder(req.user.id, Number(req.body?.tournament_id), String(req.body?.day || ''));
+    if (r.error) return res.status(400).json({ message: r.error });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[push] remind:', err.message);
+    res.status(500).json({ message: 'שגיאת שרת' });
+  }
+});
+
+router.post('/user/unremind', authenticate, async (req, res) => {
+  try {
+    await pool.query(
+      `DELETE FROM tournament_reminds WHERE user_id = $1 AND tournament_id = $2 AND day = $3::date`,
+      [req.user.id, Number(req.body?.tournament_id) || 0, /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.day)) ? req.body.day : '1970-01-01']);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[push] unremind:', err.message);
+    res.status(500).json({ message: 'שגיאת שרת' });
+  }
+});
+
 router.post('/user/test', authenticate, async (req, res) => {
   try {
     const r = await push.sendToUser(req.user.id, {

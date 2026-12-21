@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import api from '../utils/api';
-import { isIOS, isStandalone } from '../utils/pwa';
+import { currentSubscription, deviceState, enableDevicePush } from '../utils/devicePush';
 
 // התראות על טורנירים (server/services/userPush.js):
 //  • מועדון: הודעה כשנוסף בו טורניר חדש. אם נבחרו גם ימים, מקבלים גם תזכורת בבוקר של יום הטורניר.
@@ -10,18 +10,6 @@ import { isIOS, isStandalone } from '../utils/pwa';
 const MAX_FOLLOWS = 20;
 const DAYS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ש']; // 0 = ראשון
 const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-const supported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-
-function urlBase64ToUint8Array(b64) {
-  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
-  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
-  return Uint8Array.from([...raw].map((c) => c.charCodeAt(0)));
-}
-
-async function currentSubscription() {
-  const reg = await navigator.serviceWorker.getRegistration('/');
-  return reg ? reg.pushManager.getSubscription() : null;
-}
 
 const toggleDay = (days, d) => (days.includes(d) ? days.filter((x) => x !== d) : [...days, d].sort());
 
@@ -58,14 +46,7 @@ export default function Notifications() {
   const saveTimer = useRef(null);
   const pending = useRef(null);
 
-  const loadDevice = useCallback(async () => {
-    if (!supported()) return setDevice(isIOS() && !isStandalone() ? 'ios-install' : 'unsupported');
-    if (Notification.permission === 'denied') return setDevice('denied');
-    const sub = await currentSubscription();
-    if (!sub) return setDevice('off');
-    const { data } = await api.get('/push/user/state', { params: { endpoint: sub.endpoint } });
-    setDevice(data.subscribed ? 'on' : 'off');
-  }, []);
+  const loadDevice = useCallback(async () => setDevice(await deviceState()), []);
 
   // שמירה אוטומטית (הכול נשלח יחד, אחרי שהמשתמש מפסיק ללחוץ לרגע)
   const flush = useCallback(async () => {
@@ -121,16 +102,9 @@ export default function Notifications() {
   const enable = async () => {
     setBusy(true); setMsg('');
     try {
-      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
-      await navigator.serviceWorker.ready;
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { setDevice(perm === 'denied' ? 'denied' : 'off'); return; }
-      const { data } = await api.get('/push/vapid-public-key');
-      const sub = (await reg.pushManager.getSubscription())
-        || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(data.publicKey) }));
-      await api.post('/push/user/subscribe', { subscription: sub.toJSON() });
-      setDevice('on');
-      setMsg('ההתראות הופעלו במכשיר הזה.');
+      const state = await enableDevicePush();
+      setDevice(state);
+      if (state === 'on') setMsg('ההתראות הופעלו במכשיר הזה.');
     } catch (err) {
       setMsg('לא הצלחתי להפעיל: ' + (err?.message || 'שגיאה'));
     } finally {
